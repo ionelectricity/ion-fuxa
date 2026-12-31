@@ -1,6 +1,8 @@
 // Switches a relay group, sets its mode or releases it, when a view runs this script with two
 // parameters:
-// - group: the group, 1 to 4, or all for every group the relay has;
+// - group: the group's id, group1 to group4, as the tags name it, or all for every group the
+//   relay has. Groups are named, never numbered (ion-lan#7): a number such as 2 is refused, and
+//   the answer names the id to write;
 // - command: on or off to switch the group; schedule, manual_override or managed to set its mode;
 //   release to release a locked group.
 // A group takes on and off in manual override (and in a schedule override, on firmware built for
@@ -13,15 +15,16 @@ const COMMANDS = new Map([
     ['schedule', 'schedule'], ['manual_override', 'manual_override'], ['managed', 'managed'],
     ['release', 'release'],
 ]);
-// A parameter's value as text. FUXA passes a parameter that has no value as the parameter itself.
-const given = (value) => (value === null || value === undefined || typeof value === 'object' ? '' : String(value))
-    .trim().replace(/^["']|["']$/g, '').trim().toLowerCase();
-const shown = (value) => (given(value) === '' ? 'empty' : JSON.stringify(value));
+// A parameter's value as text, without the quotes a user may type around it. FUXA passes a
+// parameter that has no value as the parameter itself.
+const typed = (value) => (value === null || value === undefined || typeof value === 'object' ? '' : String(value))
+    .trim().replace(/^["']|["']$/g, '').trim();
+const given = (value) => typed(value).toLowerCase();
+const shown = (value) => (typed(value) === '' ? 'empty' : JSON.stringify(typeof value === 'string' ? typed(value) : value));
 const and = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0]);
 const modeOf = (g) => (g.modeCause ? `${g.mode}, ${g.modeCause}` : g.mode);
-// "Group 2 (fault, overvoltage)", "Groups 1 (schedule) and 3 (managed)"
-const listing = (groups, word = 'Group', about = modeOf) => `${word}${groups.length > 1 ? 's' : ''} ` +
-    and(groups.map((g) => `${g.group} (${about(g)})`));
+// "group2 (fault, overvoltage)", "group1 (schedule) and group3 (managed)"
+const listing = (groups, about = modeOf) => and(groups.map((g) => `${g.group} (${about(g)})`));
 const DONE = {
     on: 'is now on',
     off: 'is now off',
@@ -30,10 +33,34 @@ const DONE = {
     managed: 'is now under demand management',
 };
 
+/**
+ * The group a run names: { id: 'group2' }, { id: undefined } for all, or { refusal } with what to
+ * write instead. A group is written as its id, as the tags name it; all may be in any case.
+ */
+function groupOf(value) {
+    const written = typed(value);
+    if (written.toLowerCase() === 'all') return { id: undefined };
+    if (GROUP_IDS.includes(written)) return { id: written };
+    // The id the value most likely stands for: 2, "group_2" (the relay's own key), "Group2" or "group 2" for group2.
+    const meant = /^(?:group)?[\s_-]?([1-4])$/i.exec(written);
+    const hint = !meant ? ''
+        : /^[1-4]$/.test(written) ? ` Groups are named, not numbered: write "group${meant[1]}", not ${shown(value)}.`
+            : ` Did you mean "group${meant[1]}"?`;
+    return { refusal: `The parameter group must be group1 to group4, or all; it was ${shown(value)}.${hint} Nothing was sent.` };
+}
+
+// The package's advice names its own methods, such as setMode(RelayMode.MANUAL_OVERRIDE, 'group2').
+// It reaches this script only when the relay changed between the checks below and the command,
+// and a view runs this script instead, so the advice names the command to run.
+const inFuxaTerms = (message) => message
+    .replace(/released with setMode\(RelayMode\.MANUAL_OVERRIDE, [^)]*\)/g, 'released with the command release')
+    .replace(/setMode\(RelayMode\.MANUAL_OVERRIDE, [^)]*\)/g, 'the command manual_override')
+    .replace(/ Wait for setMode\(\) to resolve, or until modePending is null\./g, ' Try again in a few seconds.');
+
 async function control() {
-    const groupText = given(group);
-    const target = groupText === 'all' ? undefined : /^[1-4]$/.test(groupText) ? Number(groupText) : null;
-    if (target === null) return `The parameter group must be 1 to 4, or all; it was ${shown(group)}. Nothing was sent.`;
+    const choice = groupOf(group);
+    if (choice.refusal) return choice.refusal;
+    const target = choice.id; // undefined: every group the relay has
     const action = COMMANDS.get(given(command).replace(/[\s-]+/g, '_'));
     if (!action) {
         return 'The parameter command must be on, off, schedule, manual_override, managed or release; ' +
@@ -50,15 +77,17 @@ async function control() {
     }
     if (!relay) return 'IP not set. Nothing was sent.';
     try {
-        const current = await relay.readGroups();
-        const chosen = target === undefined ? current : current.filter((g) => g.group === target);
+        const current = await relay.readGroups(); // the groups that exist, keyed by id
+        const existing = Object.keys(current).join(', ') || 'none';
+        const chosen = target === undefined ? Object.values(current)
+            : Object.prototype.hasOwnProperty.call(current, target) ? [current[target]] : [];
         if (chosen.length === 0) {
-            const groups = current.map((g) => g.group).join(', ') || 'none';
-            return `Group ${target} has no channels, so it doesn't exist. The relay's groups: ${groups}. Nothing was sent.`;
+            return `${target === undefined ? 'The relay reports no group' : `${target} has no channels, so it doesn't exist`}. ` +
+                `The relay's groups: ${existing}. Nothing was sent.`;
         }
         const locked = chosen.filter((g) => g.locked);
         if (action === 'release' && locked.length === 0) {
-            return `${target === undefined ? 'No group is' : `Group ${target} isn't`} locked. Nothing was sent.`;
+            return `${target === undefined ? 'No group is' : `${target} isn't`} locked. Nothing was sent.`;
         }
         // Only release releases a lock, so that a mode button can't clear a protection trip by the way.
         if (action !== 'release' && locked.length > 0) {
@@ -70,7 +99,7 @@ async function control() {
         // While a group's mode is changing, the relay takes no switch command for it, and no other mode.
         const changing = asked.filter((g) => g.modePending !== null && (switching || g.modePending !== goal));
         if (changing.length > 0) {
-            return `${listing(changing, 'Group', (g) => `${g.mode} to ${g.modePending}`)} ${changing.length > 1 ? 'are' : 'is'} ` +
+            return `${listing(changing, (g) => `${g.mode} to ${g.modePending}`)} ${changing.length > 1 ? 'are' : 'is'} ` +
                 'still changing mode. Try again in a few seconds. Nothing was sent.';
         }
         let reading;
@@ -99,13 +128,13 @@ async function control() {
         await writeReading(reading);
         if (action === 'release') {
             const they = locked.length > 1;
-            return `Released ${listing(locked, 'group')}: ${they ? 'they are' : 'it is'} now in manual override, ` +
+            return `Released ${listing(locked)}: ${they ? 'they are' : 'it is'} now in manual override, ` +
                 `with ${they ? 'their' : 'its'} relays as they were.`;
         }
-        return `${target === undefined ? 'Every group' : `Group ${target}`} ${DONE[action]}.`;
+        return `${target === undefined ? 'Every group' : target} ${DONE[action]}.`;
     } catch (e) {
         if (e.name === 'CommandTimeoutError') {
-            const groups = e.groups && e.groups.length > 0 ? `${e.groups.length > 1 ? 'groups' : 'group'} ${and(e.groups)}` : 'the groups';
+            const groups = e.groups && e.groups.length > 0 ? and(e.groups) : 'the groups';
             // The package gives up before sending when another command is still under way.
             if (/nothing was sent/i.test(e.message)) {
                 return `Another command for ${groups} was still under way, so nothing was sent. Try again in a few seconds.`;
@@ -114,7 +143,7 @@ async function control() {
             return `The relay didn't report the switch of ${groups} in time. It keeps the command, and may still carry it out.`;
         }
         if (e.name === 'DeviceNotReadyError') return 'The relay is still starting. Try again in a few seconds.';
-        return 'Control Error: ' + e.message;
+        return 'Control Error: ' + inFuxaTerms(e.message);
     }
 }
 

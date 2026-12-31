@@ -2,7 +2,9 @@
 // FUXA runs this script every 10 seconds.
 //
 // The relay logs its events, so a monitor kept running between runs passes each new one to the
-// tags, in order. Each tag holds the latest event of its kind.
+// tags, in order. Each tag holds the latest event of its kind. The package names the channels by
+// id: a power-quality event's channel is 'channel3', and a relay change's before and after are
+// keyed by channel id.
 const PQI_STATES = { interruption: 1, dip: 2, swell: 3, rapid_voltage_change: 4 };
 
 async function copyEvent(entry, event) {
@@ -10,7 +12,7 @@ async function copyEvent(entry, event) {
         await setTag('Events.LastPQI_Data', JSON.stringify(event));
         const state = PQI_STATES[event.kind];
         if (state) {
-            const channel = `Channel_${event.channel}.`;
+            const channel = `${event.channel}.`; // the tags of channel3 are channel3.PQI_State and so on
             await setTag(channel + 'PQI_Value', event.voltage);
             await setTag(channel + 'PQI_Duration', Math.round(event.duration * 1000));
             await setTag(channel + 'PQI_State', state);
@@ -77,9 +79,9 @@ async function readHarmonics(relay) {
     } catch (e) {
         return 'not read: ' + e.message;
     }
-    for (const channel of harmonics.channels) {
-        await setTag(`Channel_${channel.channel}.FFT_V`, JSON.stringify(channel.voltage));
-        await setTag(`Channel_${channel.channel}.FFT_I`, JSON.stringify(channel.current));
+    for (const channel of Object.values(harmonics.channels)) {
+        await setTag(`${channel.channel}.FFT_V`, JSON.stringify(channel.voltage));
+        await setTag(`${channel.channel}.FFT_I`, JSON.stringify(channel.current));
     }
     return 'updated';
 }
