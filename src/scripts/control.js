@@ -78,12 +78,12 @@ async function control() {
     if (!relay) return 'IP not set. Nothing was sent.';
     try {
         const current = await relay.readGroups(); // the groups that exist, keyed by id
-        const existing = Object.keys(current).join(', ') || 'none';
         const chosen = target === undefined ? Object.values(current)
             : Object.prototype.hasOwnProperty.call(current, target) ? [current[target]] : [];
+        if (chosen.length === 0 && target === undefined) return 'The relay reports no group. Nothing was sent.';
         if (chosen.length === 0) {
-            return `${target === undefined ? 'The relay reports no group' : `${target} has no channels, so it doesn't exist`}. ` +
-                `The relay's groups: ${existing}. Nothing was sent.`;
+            const existing = Object.keys(current).join(', ') || 'none';
+            return `${target} has no channels, so it doesn't exist. The relay's groups: ${existing}. Nothing was sent.`;
         }
         const locked = chosen.filter((g) => g.locked);
         if (action === 'release' && locked.length === 0) {

@@ -1,3 +1,61 @@
+# Notes: version 3.0.0 (December 2026)
+
+Work notes of the December marathon, unit `open-github-issues/integration-ion-fuxa`, by kiro-web sampaio96 "December marathon f1c47b32" (sub-agent fuxa), branch `marathon/integration-ion-fuxa`. The user-facing description is the [README](../README.md), whose "Changes in version 3.0.0" lists every change, old and new, and what a version 2 project must change.
+
+## What changed
+
+- **@ionelectricity/lan 0.3.0** from [ion-lan-js](https://github.com/ionelectricity/ion-lan-js) (the archived ion-lan repository was split on 2026-12-29). 0.3.0 is [ion-lan-js#2](https://github.com/ionelectricity/ion-lan-js/pull/2), stacked on ion-lan-js#1 and not merged yet; it names channels and relay groups by id ([ion-lan#7](https://github.com/ionelectricity/ion-lan/issues/7)). The scripts check for its `Channel` and `Group` objects and refuse 0.2 in `Device.Status`, naming the version they found. package.json has it as a devDependency (`^0.3.0`) for the tests; FUXA's server needs it too, which the README says.
+- **Ids in what a FUXA user names or reads**, since ion-lan#7 says nothing public may number channels or groups: tags `channel1.Voltage` to `channel4.FFT_I` and `group1.Exists` to `group4.Switchable` (were `Channel_1.` and `Group_1.`; tag ids `t_channel1_voltage`, were `t_channel_1_voltage`); a channel's `Group` tag holds `group1` (a string tag, was the number 1); `Name` is `group1: channel1, channel2` and `Channels` `channel1, channel2`; the control script's `group` parameter takes `group1` to `group4` or `all`; its answers, `Device.LastCommand` and the regroup line name ids (`group1 is now off.`, `The relay's groups: group1, group2`). `Events.LastPQI_Data` and `Events.LastSystem_Data` are the package's events as JSON, so their channels are ids and a relay change's `before` and `after` are keyed by channel id.
+- **Refusals.** A number where a group belongs is refused with the id to write (`Groups are named, not numbered: write "group2", not "2".`); a near miss (`group_2`, the device's own key, `Group2`, `GROUP1`, `group 2`, `group-2`) gets `Did you mean "group2"?`; anything else (`group5`, `channel2`, `group1,group2`, `constructor`, `__proto__`) gets the plain refusal. Nothing is sent in each case. The package's own refusals, which the script meets only when a group changes between its check and the command, come back with their advice in the script's terms (`released with the command release`, `the command manual_override`, `Try again in a few seconds.`) in place of `setMode(RelayMode.MANUAL_OVERRIDE, 'group2')` and `Wait for setMode() to resolve`.
+- **Names** (BRANDS.md, December): device `iON Circuits` (id `d_ion_circuits`), scripts `iON_Circuits_Telemetry`, `iON_Circuits_Events_FFT`, `iON_Circuits_Control`, files `ion-circuits-device.json` and `ion-circuits-scripts.json`, package `ion-fuxa` (the repository's name) 3.0.0 with a `repository` field, README title "iON Circuits for FUXA" with the full name, iON 4-Circuit Smart Relay, once at the top and in package.json's description. The script ids stay `s_ion_relay_*` (see the decisions).
+- **Tests** check the id-based surface: tags and values by id, the event JSON, the refusals above, the package's refusals in a race, the 0.2 check, the device file's tag names and descriptions (`test/build.test.js`), and in the real FUXA that `add-scripts.js` replaces version 2's scripts and that a version 2 button (`group` `1`) is refused with the id to write. They find the package in this repository's `node_modules` (`npm install --no-save` of the tgz), where they used to take it from the ion-lan repository next to its simulator, and the simulator in ion-lan-simulator.
+
+## Decisions
+
+- **Tag names are the ids as the package writes them**, lower case: `channel1.Voltage`, `group1.Mode`, as in the Node-RED nodes (ion-node-red#2). They sit next to `Device.Online` and `Config_IP` in another case; the alternative, `Channel1.Voltage`, would be a second spelling of the id.
+- **Ids are exact, `all` and the commands aren't.** The `group` parameter takes `group2` as the tags name it; `Group2` is refused with "Did you mean". Version 2 lower-cased every parameter, and `all`, `OFF` and `manual-override` still work. One spelling of an id everywhere (tags, parameters, the package's errors) seemed worth the strictness, as in ion-node-red#2; it is a question below.
+- **The script ids stay, the device id changes.** FUXA keeps scripts by id (`setScript` in `runtime/project/index.js` replaces a script with the same id) and runs a view's script by id (`runScript` in `runtime/scripts/msm.js`), so with version 2's ids, `add-scripts.js` replaces the version 2 scripts and their buttons keep working, now answering with the id to write. The ids say `relay`, not the old product name. The device id said `smart_relay`, so it is `d_ion_circuits` now; importing the file adds a second device next to version 2's, and the two share the ids of the `Config_`, `Device.` and `Events.` tags, so the README says to delete version 2's device first (as version 2's README said of version 1's).
+- **One group per run, or all, as before.** The control script takes no list of groups, so there is no counterpart of the Node-RED nodes' check for a group named twice. `group1,group2` is refused.
+- **The package's advice is rewritten by matching the method call** (`setMode\(RelayMode\.MANUAL_OVERRIDE, [^)]*\)`), loose on its arguments, so a change in how the package quotes the groups doesn't matter (the review of ion-node-red#2 found that coupling). Only the method's name and the two sentences are tied to the package's wording. The test drives the race with a package that wraps the installed one and lets the test change the simulated relay right after the script's own `readGroups()`.
+- **Unchanged numbers**: `PQI_State` is a kind code (1 interruption to 4 rapid voltage change) for FUXA's alarms, not a channel; the `FFT_` lists are indexed by harmonic order; the `Events.Last*_Index` tags are log positions. The simulator's test interface (`/__sim/control` with `fault: {2: …}`, `groups: [1, 2, 3, 3]`, `/__sim/state` with `on` lists and `group_1` keys) keeps its own format, and the tests say so where they use it.
+- **"Version 2's scripts don't work with 0.3"** (README) was checked: their package check passes (0.3 has `readGroups`), then telemetry fails with `reading.channels is not iterable`, control with `current.filter is not a function` before it sends anything, and the events script with `harmonics.channels is not iterable`. Hence "update the files at the same time".
+
+## How to test
+
+```bash
+git clone --recurse-submodules -b marathon/open-github-issues-ion-lan-strings-js https://github.com/ionelectricity/ion-lan-js.git ../ion-lan-js
+(cd ../ion-lan-js && npm install && npm pack)
+npm install --no-save ../ion-lan-js/ionelectricity-lan-0.3.0.tgz
+python3 -m venv .venv && .venv/bin/pip install cryptography   # certificates for the HTTPS test, where openssl is missing
+PYTHON=.venv/bin/python ION_LAN_SIMULATOR=../ion-lan-js/ion-lan-simulator/simulator/ion_sim.py npm test
+# the real FUXA:
+mkdir -p ../fuxa-real && (cd ../fuxa-real && npm init -y && npm install @frangoteam/fuxa@1.3.5 ../ion-lan-js/ionelectricity-lan-0.3.0.tgz)
+FUXA_DIR=../fuxa-real/node_modules/@frangoteam/fuxa PYTHON=.venv/bin/python ION_LAN_SIMULATOR=../ion-lan-js/ion-lan-simulator/simulator/ion_sim.py npm test
+```
+
+Before the change, on main (version 2.0.0) with @ionelectricity/lan 0.2.0, the simulator of ion-lan-simulator 99cd1de and FUXA 1.3.5 from npm: all 36 pass (Node 24.24.0, Python 3.11.15).
+
+Last run, on this branch (2026-12-31, Node 24.24.0, Python 3.11.15 with `cryptography`, FUXA 1.3.5 from npm, @ionelectricity/lan 0.3.0 packed from ion-lan-js#2 at 7460d21, simulator ion-lan-simulator 99cd1de, which the fixtures branch 9245318 leaves unchanged): all 38 pass in about 60 s (the files run in parallel): 28 tests, and the real-FUXA test with its 9 steps and itself.
+
+| File | Tests | Result |
+|---|---|---|
+| `test/scripts.test.js` | 19, against the simulator (the HTTPS one with the venv's Python) | pass |
+| `test/add-scripts.test.js` | 6 | pass |
+| `test/build.test.js` | 3 | pass |
+| `test/e2e-real-fuxa.test.js` | 1, in 9 steps, about 31 s; switching off took 4.0 s with the pause after the mode change; the relay got only `POST /api/readInfo`, `POST /api/readFile`, `GET /api/relays/groups`, `GET`/`PATCH /api/relays` and `GET`/`PATCH /api/relays/modes` | pass |
+
+Also checked by hand (scratch scripts, not committed): the scripts file with the real @ionelectricity/lan 0.2.0 refuses in all three scripts with "These scripts need @ionelectricity/lan 0.3.0 or newer, which names channels and groups by id, and FUXA's server has 0.2.0."; version 2's scripts file with 0.3.0 fails as above; the README's build and test steps from fresh clones: to do.
+
+Not tested, as in November: a real relay, FUXA in Docker, FUXA's editor and views in a browser, FUXA's security on, FUXA versions other than 1.3.5.
+
+## Open for Gonçalo
+
+- **Ids are case-sensitive** in the control script's `group` parameter (`Group2` is refused, with "Did you mean "group2"?"), while `all` and the commands aren't, as in ion-node-red#2. Say if FUXA users should get `Group2` taken as `group2`.
+- **Tag names in lower case** (`channel1.Voltage`, `group1.Mode`), the package's ids, next to `Device.` and `Config_` tags. Say if you'd rather have another case; it would make the tags spell the ids differently from the package and the control script.
+- **The device id changed** (`d_ion_smart_relay` to `d_ion_circuits`), so a version 2 project must delete its device before importing; keeping the old id would let the import replace it in place. The script ids didn't change (they never named the product). With no users, the rename seemed the better trade.
+- **No list of groups in one run.** A view that switches two groups runs the script twice (or with `all`). Say if `group1,group2` should work.
+- From version 2 and still open: only `release` releases a lock; who may run the control script; switch commands for `managed` groups; one relay per FUXA project; the select widget; the Docker steps, where installers get the CA file and client certificates, and the scale of the harmonics.
+
 # Notes: version 2.0.0 (November 2026)
 
 Work notes of the November marathon (sub-agent "fuxa" of the thread "pip-npm-drivers"). Branch `marathon/pip-npm-drivers`; the user-facing description is the [README](../README.md). Built on ion-lan 0.2.0 from the ion-lan branch of the same name (its `docs/CHANGELOG.md`), tested at ion-lan `ae3e533`.
