@@ -195,7 +195,7 @@ The control script switches a relay group, sets its mode or releases it, when a 
 | `group` | The group's id, `group1` to `group4`, or `all` for every group the relay has |
 | `command` | `on` or `off` to switch the group; `schedule`, `manual_override` or `managed` to set its mode; `release` to release a locked group |
 
-Groups are named, not numbered: write `group2`, as the tags name it. A number, such as `2`, is refused, and the answer names the id to write. Write the id in lower case; `all` and the commands may be in any case, and spaces or quotes around a value don't matter.
+Groups are named, not numbered: write `group2`, as the tags name it. A number, such as `2`, is refused, and the answer names the id to write. Write the id in lower case: `Group2` or `group_2` is refused too, and the answer asks whether you meant `group2`. `all` and the commands may be in any case, and spaces or quotes around a value don't matter.
 
 The control script switches a group only in manual override (or in a schedule override, which other apps can start on firmware built for it). For example, to switch `group1` with an On and an Off button:
 

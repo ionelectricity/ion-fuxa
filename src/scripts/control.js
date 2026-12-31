@@ -41,7 +41,8 @@ function groupOf(value) {
     const written = typed(value);
     if (written.toLowerCase() === 'all') return { id: undefined };
     if (GROUP_IDS.includes(written)) return { id: written };
-    // The id the value most likely stands for: 2, "group_2" (the relay's own key), "Group2" or "group 2" for group2.
+    // The id the value most likely stands for: 2, "group_2" (the device's own key), "Group2" or
+    // "group 2" for group2.
     const meant = /^(?:group)?[\s_-]?([1-4])$/i.exec(written);
     const hint = !meant ? ''
         : /^[1-4]$/.test(written) ? ` Groups are named, not numbered: write "group${meant[1]}", not ${shown(value)}.`
@@ -52,7 +53,7 @@ function groupOf(value) {
 // The package's advice names its own methods, such as setMode(RelayMode.MANUAL_OVERRIDE, 'group2').
 // It reaches this script only when the relay changed between the checks below and the command,
 // and a view runs this script instead, so the advice names the command to run.
-const inFuxaTerms = (message) => message
+const inFuxaTerms = (message) => String(message)
     .replace(/released with setMode\(RelayMode\.MANUAL_OVERRIDE, [^)]*\)/g, 'released with the command release')
     .replace(/setMode\(RelayMode\.MANUAL_OVERRIDE, [^)]*\)/g, 'the command manual_override')
     .replace(/ Wait for setMode\(\) to resolve, or until modePending is null\./g, ' Try again in a few seconds.');

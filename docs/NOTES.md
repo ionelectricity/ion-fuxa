@@ -44,7 +44,7 @@ Last run, on this branch (2026-12-31, Node 24.24.0, Python 3.11.15 with `cryptog
 | `test/build.test.js` | 3 | pass |
 | `test/e2e-real-fuxa.test.js` | 1, in 9 steps, about 31 s; switching off took 4.0 s with the pause after the mode change; the relay got only `POST /api/readInfo`, `POST /api/readFile`, `GET /api/relays/groups`, `GET`/`PATCH /api/relays` and `GET`/`PATCH /api/relays/modes` | pass |
 
-Also checked by hand (scratch scripts, not committed): the scripts file with the real @ionelectricity/lan 0.2.0 refuses in all three scripts with "These scripts need @ionelectricity/lan 0.3.0 or newer, which names channels and groups by id, and FUXA's server has 0.2.0."; version 2's scripts file with 0.3.0 fails as above; the README's build and test steps from fresh clones: to do.
+Also checked by hand (scratch scripts, not committed): the scripts file with the real @ionelectricity/lan 0.2.0 refuses in all three scripts with "These scripts need @ionelectricity/lan 0.3.0 or newer, which names channels and groups by id, and FUXA's server has 0.2.0."; version 2's scripts file with 0.3.0 fails as above; the README's test steps from fresh clones of this branch and of ion-lan-js#2's branch (with its submodule at 9245318): `npm pack` makes `ionelectricity-lan-0.3.0.tgz`, `npm install --no-save` leaves `git status` clean, 28 pass and the real-FUXA test is skipped without `FUXA_DIR`, and with FUXA 1.3.5 installed as the README says all 38 pass; without the package, the scripts' tests are skipped with "@ionelectricity/lan is not installed here".
 
 Not tested, as in November: a real relay, FUXA in Docker, FUXA's editor and views in a browser, FUXA's security on, FUXA versions other than 1.3.5.
 
