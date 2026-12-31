@@ -566,7 +566,7 @@ test("the package's advice in a refusal names the control script's command", { s
       assert.equal(
         await fuxa.run('_Control', 'group1', 'off'),
         'Control Error: The relay would ignore a switch command for group1 (managed): it switches only groups in manual ' +
-          'override. Put it in manual override first: the command manual_override.',
+          'override. Put it in manual override first: run the command manual_override.',
       );
       assert.equal((await commands(relay.port)).length, sent, 'the package sent nothing');
       // Another app starts a mode change for group3 right after the script checked it.

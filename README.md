@@ -76,7 +76,7 @@ git clone -b marathon/open-github-issues-ion-lan-strings-js https://github.com/i
 cd ion-lan-js && npm install && npm pack
 ```
 
-Version 0.3.0 is on the branch of [ion-lan-js#2](https://github.com/ionelectricity/ion-lan-js/pull/2) until that is merged; then it is on `main`, and you leave out `-b marathon/open-github-issues-ion-lan-strings-js`. Give the file's path in place of `@ionelectricity/lan` in the commands above. For Docker, copy the file next to your `Dockerfile`, add the line `COPY ionelectricity-lan-0.3.0.tgz /tmp/` before the `RUN` line, and install `/tmp/ionelectricity-lan-0.3.0.tgz`.
+Version 0.3.0 is on the branch of [ion-lan-js#2](https://github.com/ionelectricity/ion-lan-js/pull/2), which builds on [ion-lan-js#1](https://github.com/ionelectricity/ion-lan-js/pull/1). Once both are merged, it is on `main`, and you leave out `-b marathon/open-github-issues-ion-lan-strings-js`. Give the file's path in place of `@ionelectricity/lan` in the commands above. For Docker, copy the file next to your `Dockerfile`, add the line `COPY ionelectricity-lan-0.3.0.tgz /tmp/` before the `RUN` line, and install `/tmp/ionelectricity-lan-0.3.0.tgz`.
 
 A script that can't load the package writes why into the tag `Device.Status`: a message that starts with "Can't load @ionelectricity/lan", or one that names the older version it found, such as 0.2.0. After you install a newer version of the package, restart FUXA, because Node.js keeps the version it loaded first.
 
@@ -291,7 +291,7 @@ npm install --no-save ../ion-lan-js/ionelectricity-lan-0.3.0.tgz
 ION_LAN_SIMULATOR=../ion-lan-js/ion-lan-simulator/simulator/ion_sim.py npm test
 ```
 
-Once ion-lan-js#2 is merged, leave out `-b marathon/open-github-issues-ion-lan-strings-js`. `--no-save` keeps `package.json` as it is and writes no lockfile. Without `ION_LAN_SIMULATOR`, or without the package, the tests of the scripts are skipped. The test over HTTPS makes throwaway certificates with the simulator's `make_certs.py`, which needs the `openssl` command or Python's `cryptography` package: set `PYTHON` to a Python that has it, or that test is skipped. The test in a real FUXA also needs `FUXA_DIR`, the folder of FUXA's server, with the package installed where FUXA's scripts find it:
+Once ion-lan-js#2 and ion-lan-js#1, which it builds on, are merged, leave out `-b marathon/open-github-issues-ion-lan-strings-js`. `--no-save` keeps `package.json` as it is and writes no lockfile. Without `ION_LAN_SIMULATOR`, or without the package, the tests of the scripts are skipped. The test over HTTPS makes throwaway certificates with the simulator's `make_certs.py`, which needs the `openssl` command or Python's `cryptography` package: set `PYTHON` to a Python that has it, or that test is skipped. The test in a real FUXA also needs `FUXA_DIR`, the folder of FUXA's server, with the package installed where FUXA's scripts find it:
 
 ```bash
 mkdir ../fuxa-real && cd ../fuxa-real && npm init -y

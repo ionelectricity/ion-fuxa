@@ -55,7 +55,7 @@ function groupOf(value) {
 // and a view runs this script instead, so the advice names the command to run.
 const inFuxaTerms = (message) => String(message)
     .replace(/released with setMode\(RelayMode\.MANUAL_OVERRIDE, [^)]*\)/g, 'released with the command release')
-    .replace(/setMode\(RelayMode\.MANUAL_OVERRIDE, [^)]*\)/g, 'the command manual_override')
+    .replace(/setMode\(RelayMode\.MANUAL_OVERRIDE, [^)]*\)/g, 'run the command manual_override')
     .replace(/ Wait for setMode\(\) to resolve, or until modePending is null\./g, ' Try again in a few seconds.');
 
 async function control() {
