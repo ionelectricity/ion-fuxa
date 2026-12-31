@@ -35,7 +35,7 @@ FUXA_DIR=../fuxa-real/node_modules/@frangoteam/fuxa PYTHON=.venv/bin/python ION_
 
 Before the change, on main (version 2.0.0) with @ionelectricity/lan 0.2.0, the simulator of ion-lan-simulator 99cd1de and FUXA 1.3.5 from npm: all 36 pass (Node 24.24.0, Python 3.11.15).
 
-Last run, on this branch (2026-12-31 21:15 UTC, after the takeover review; Node 24.24.0, Python 3.11.15 with `cryptography`, FUXA 1.3.5 from npm, @ionelectricity/lan 0.3.0 packed from ion-lan-js#2 at 0eb8bb0, simulator from its ion-lan-simulator submodule at 9245318): all 38 pass in about 60 s (the files run in parallel): all 38 pass in about 60 s (the files run in parallel): 28 tests, and the real-FUXA test with its 9 steps and itself.
+Last run, on this branch (2026-12-31 21:15 UTC, after the takeover review; Node 24.24.0, Python 3.11.15 with `cryptography`, FUXA 1.3.5 from npm, @ionelectricity/lan 0.3.0 packed from ion-lan-js#2 at 0eb8bb0, simulator from its ion-lan-simulator submodule at 9245318): all 38 pass in about 60 s (the files run in parallel): 28 tests, and the real-FUXA test with its 9 steps and itself.
 
 | File | Tests | Result |
 |---|---|---|
