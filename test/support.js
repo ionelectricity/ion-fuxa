@@ -1,6 +1,6 @@
 'use strict';
 
-// What the tests share: the ion-lan relay simulator and a few helpers.
+// What the tests share: the relay simulator of ion-lan-simulator and a few helpers.
 
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
@@ -19,8 +19,8 @@ const ALLOWED_REQUESTS = new Set([
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Start the simulator (`simulator`, ion-lan's simulator/ion_sim.py) as a relay on a free local
- * port, with these extra arguments. Resolves to { port, stop() }.
+ * Start the simulator (`simulator`, simulator/ion_sim.py of ion-lan-simulator) as a relay on a
+ * free local port, with these extra arguments. Resolves to { port, stop() }.
  */
 function startRelay(simulator, extraArgs = []) {
   return new Promise((resolve, reject) => {

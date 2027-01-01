@@ -1,14 +1,21 @@
 {
-  "name": "ion-smart-relay-fuxa",
-  "version": "2.0.0",
+  "name": "ion-fuxa",
+  "version": "3.0.0",
   "private": true,
-  "description": "FUXA device, server scripts and setup command for the iON Smart Relay, over the local network",
+  "description": "FUXA device, server scripts and setup command for an iON Circuits relay (the iON 4-Circuit Smart Relay), over the local network",
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ionelectricity/ion-fuxa.git"
+  },
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "build": "node build.js",
     "test": "node build.js --check && node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@ionelectricity/lan": "^0.3.0"
   }
 }

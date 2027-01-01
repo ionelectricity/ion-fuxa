@@ -1,11 +1,13 @@
 'use strict';
-// An end-to-end check in a real FUXA. It starts the ion-lan relay simulator and FUXA's server on
-// 127.0.0.1, imports the device file the way FUXA's editor does ("Import Connections"), adds the
-// scripts with add-scripts.js, and then checks, through FUXA's API:
-//  - the tags the telemetry script fills in, per channel and per relay group;
+// An end-to-end check in a real FUXA. It starts the relay simulator of ion-lan-simulator and FUXA's
+// server on 127.0.0.1, imports the device file the way FUXA's editor does ("Import Connections"),
+// adds the scripts with add-scripts.js, and then checks, through FUXA's API:
+//  - that add-scripts.js replaces the scripts of version 2, which have the same ids;
+//  - the tags the telemetry script fills in, per channel and per relay group, named by id;
 //  - the events and the harmonics the events script copies;
-//  - the control script, run the way a view runs it: refused commands that send nothing, manual
-//    override, switching, a parameter without a value, back to the schedule;
+//  - the control script, run the way a view runs it: refused commands that send nothing (a group
+//    number among them), manual override, switching, a parameter without a value, back to the
+//    schedule;
 //  - a protection trip that locks a group, and its release;
 //  - an installer regrouping the channels while FUXA runs;
 //  - a restart of FUXA, after which the scripts carry on;
@@ -13,13 +15,14 @@
 // It stops FUXA and the simulator at the end, and removes FUXA's folder for the test.
 //
 // It runs only when FUXA_DIR names the folder of FUXA's server (the one that holds main.js and
-// runtime/), with @ionelectricity/lan installed where FUXA's scripts find it (see the README), and
-// ION_LAN_SIMULATOR names ion-lan's simulator/ion_sim.py. For example, with FUXA 1.3.5 from npm
-// and the package packed in a checkout of ion-lan (npm pack in its js folder):
+// runtime/), with @ionelectricity/lan 0.3 installed where FUXA's scripts find it (see the README),
+// and ION_LAN_SIMULATOR names simulator/ion_sim.py of ion-lan-simulator. For example, with FUXA
+// 1.3.5 from npm and the package packed in a checkout of ion-lan-js (npm pack in its folder):
 //
 //   mkdir fuxa-real && cd fuxa-real && npm init -y
-//   npm install @frangoteam/fuxa@1.3.5 /path/to/ion-lan/js/ionelectricity-lan-0.2.0.tgz
-//   FUXA_DIR=$PWD/node_modules/@frangoteam/fuxa ION_LAN_SIMULATOR=/path/to/ion-lan/simulator/ion_sim.py \
+//   npm install @frangoteam/fuxa@1.3.5 /path/to/ion-lan-js/ionelectricity-lan-0.3.0.tgz
+//   FUXA_DIR=$PWD/node_modules/@frangoteam/fuxa \
+//     ION_LAN_SIMULATOR=/path/to/ion-lan-js/ion-lan-simulator/simulator/ion_sim.py \
 //     node --test /path/to/this/repository/test/e2e-real-fuxa.test.js
 
 const assert = require('node:assert/strict');
@@ -39,7 +42,7 @@ const SIMULATOR = process.env.ION_LAN_SIMULATOR;
 const skip = !FUXA_DIR ? 'FUXA_DIR names no FUXA server folder'
   : !SIMULATOR ? 'ION_LAN_SIMULATOR names no simulator script' : false;
 
-const SCRIPTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'ion-smart-relay-scripts.json'), 'utf8'));
+const SCRIPTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'ion-circuits-scripts.json'), 'utf8'));
 const CONTROL = SCRIPTS.find((script) => script.name.endsWith('_Control'));
 
 function freePort() {
@@ -129,7 +132,7 @@ test('the files work in a real FUXA', { skip, timeout: 300000 }, async (t) => {
   const scriptsDir = path.join(FUXA_DIR, 'runtime', 'scripts');
   assert.ok(fs.existsSync(path.join(FUXA_DIR, 'main.js')), `FUXA_DIR has no main.js: ${FUXA_DIR}`);
   const lan = require(require.resolve('@ionelectricity/lan', { paths: [scriptsDir] }));
-  assert.equal(typeof lan.SmartRelay.prototype.readGroups, 'function', `FUXA finds @ionelectricity/lan ${lan.version}, older than 0.2.0`);
+  assert.ok(lan.Group && lan.Channel, `FUXA finds @ionelectricity/lan ${lan.version}, older than 0.3.0`);
   t.diagnostic(`FUXA ${JSON.parse(fs.readFileSync(path.join(FUXA_DIR, 'package.json'), 'utf8')).version}, @ionelectricity/lan ${lan.version}, Node.js ${process.version}`);
 
   const relay = await startRelay(SIMULATOR, ['--groups', '1,1,1,2']);
@@ -154,6 +157,15 @@ test('the files work in a real FUXA', { skip, timeout: 300000 }, async (t) => {
       }
     });
 
+    // A FUXA that has the scripts of version 2, as add-scripts.js 2.0.0 saved them: the same ids,
+    // other names.
+    const v2 = [['s_ion_relay_telemetry', 'iON_Smart_Relay_Telemetry'], ['s_ion_relay_events_fft', 'iON_Smart_Relay_Events_FFT'],
+      ['s_ion_relay_control', 'iON_Smart_Relay_Control']];
+    for (const [id, name] of v2) {
+      const script = { id, name, mode: 'SERVER', parameters: [], scheduling: { mode: 'none', interval: 0, schedules: [] }, permission: 255, code: "return 'version 2';" };
+      assert.equal((await request(port, 'POST', '/api/projectData', { cmd: 'set-script', data: script })).status, 200);
+    }
+
     // The user sets Config_IP in the device file, then imports it: the editor sends each device
     // of the file to FUXA's project API.
     const [relayDevice] = device();
@@ -164,64 +176,78 @@ test('the files work in a real FUXA', { skip, timeout: 300000 }, async (t) => {
     assert.equal(added.code, 0, added.stderr);
     assert.equal(added.stdout.match(/^Saved the script /gm).length, 3, added.stdout);
 
-    await step('telemetry: channels, relay groups and the device state', async () => {
+    await step('add-scripts.js replaces the scripts of version 2', async () => {
+      const project = await request(port, 'GET', '/api/project');
+      assert.equal(project.status, 200);
+      assert.deepEqual(project.body.scripts.map((script) => [script.id, script.name]), SCRIPTS.map((script) => [script.id, script.name]));
+    });
+
+    await step('telemetry: channels, relay groups and the device state, by id', async () => {
       await waitFor(async () => (await tag(port, 'Device.Online')) === true, 'the first reading', 30000, 500);
       const device = await tags(port, ['Device.Online', 'Device.Stale', 'Device.Status']);
       assert.deepEqual(device, { 'Device.Online': true, 'Device.Stale': false, 'Device.Status': 'OK' });
-      const channels = await tags(port, ['Channel_1.Voltage', 'Channel_1.Current', 'Channel_1.Frequency', 'Channel_1.Relay', 'Channel_4.Relay']);
-      assert.ok(Math.abs(channels['Channel_1.Voltage'] - 230) < 5, JSON.stringify(channels));
-      assert.ok(channels['Channel_1.Current'] > 0 && Math.abs(channels['Channel_1.Frequency'] - 50) < 0.1, JSON.stringify(channels));
-      assert.deepEqual([channels['Channel_1.Relay'], channels['Channel_4.Relay']], [true, false]);
-      const groups = await tags(port, ['Channel_1.Group', 'Channel_3.Group', 'Channel_4.Group', 'Group_1.Name', 'Group_1.Mode',
-        'Group_2.Name', 'Group_3.Exists', 'Group_3.Name']);
+      const channels = await tags(port, ['channel1.Voltage', 'channel1.Current', 'channel1.Frequency', 'channel1.Relay', 'channel4.Relay']);
+      assert.ok(Math.abs(channels['channel1.Voltage'] - 230) < 5, JSON.stringify(channels));
+      assert.ok(channels['channel1.Current'] > 0 && Math.abs(channels['channel1.Frequency'] - 50) < 0.1, JSON.stringify(channels));
+      assert.deepEqual([channels['channel1.Relay'], channels['channel4.Relay']], [true, false]);
+      const groups = await tags(port, ['channel1.Group', 'channel3.Group', 'channel4.Group', 'group1.Name', 'group1.Channels',
+        'group1.Mode', 'group2.Name', 'group3.Exists', 'group3.Name']);
       assert.deepEqual(groups, {
-        'Channel_1.Group': 1, 'Channel_3.Group': 1, 'Channel_4.Group': 2, 'Group_1.Name': 'Group 1: channels 1, 2, 3',
-        'Group_1.Mode': 'schedule', 'Group_2.Name': 'Group 2: channel 4', 'Group_3.Exists': false, 'Group_3.Name': '',
+        'channel1.Group': 'group1', 'channel3.Group': 'group1', 'channel4.Group': 'group2',
+        'group1.Name': 'group1: channel1, channel2, channel3', 'group1.Channels': 'channel1, channel2, channel3',
+        'group1.Mode': 'schedule', 'group2.Name': 'group2: channel4', 'group3.Exists': false, 'group3.Name': '',
       });
     });
 
     await step('events and harmonics', async () => {
       // The events script's first run reads the harmonics and starts copying the events from then on.
       const spectrum = await waitFor(async () => {
-        const text = await tag(port, 'Channel_1.FFT_V');
+        const text = await tag(port, 'channel1.FFT_V');
         return text ? JSON.parse(text) : null;
       }, 'the harmonics', 30000, 500);
       assert.equal(spectrum.length, 51);
       await sleep(4000); // the monitor's first check sets where "from then on" starts
       await control(relay.port, { pq_event: { channel: 3, type: 'DIP', duration: 70, value: 175.5, dvss: 4 } });
-      await waitFor(async () => (await tag(port, 'Channel_3.PQI_Value')) === 175.5, 'the dip on channel 3', 30000, 500);
-      assert.equal(await tag(port, 'Channel_3.PQI_Duration'), 70);
+      await waitFor(async () => (await tag(port, 'channel3.PQI_Value')) === 175.5, 'the dip on channel3', 30000, 500);
+      assert.equal(await tag(port, 'channel3.PQI_Duration'), 70);
       const dip = JSON.parse(await tag(port, 'Events.LastPQI_Data'));
-      assert.deepEqual([dip.type, dip.kind, dip.channel, dip.voltage], ['power_quality_event', 'dip', 3, 175.5]);
+      assert.deepEqual([dip.type, dip.kind, dip.channel, dip.voltage], ['power_quality_event', 'dip', 'channel3', 175.5]);
       assert.equal(await tag(port, 'Events.LastPQI_Index'), 1);
     });
 
     await step('control: a group switches only in manual override', async () => {
       assert.equal(
-        await runControl(port, '1', 'off'),
-        "Group 1 (schedule) doesn't take on or off in this mode: set it to manual_override first. Nothing was sent.",
+        await runControl(port, 'group1', 'off'),
+        "group1 (schedule) doesn't take on or off in this mode: set it to manual_override first. Nothing was sent.",
+      );
+      // A button made for version 2 names the group by number: refused, with the id to write.
+      assert.equal(
+        await runControl(port, '1', 'manual_override'),
+        'The parameter group must be group1 to group4, or all; it was "1". Groups are named, not numbered: write "group1", not "1". Nothing was sent.',
       );
       assert.deepEqual((await relayState(relay.port)).commands, []);
-      assert.equal(await runControl(port, '1', 'manual_override'), 'Group 1 is now in manual override.');
+      assert.equal(await runControl(port, 'group1', 'manual_override'), 'group1 is now in manual override.');
       const started = Date.now();
-      assert.equal(await runControl(port, '1', 'off'), 'Group 1 is now off.');
+      assert.equal(await runControl(port, 'group1', 'off'), 'group1 is now off.');
       t.diagnostic(`switching off took ${Date.now() - started} ms, with the 3 s pause after the mode change`);
-      assert.deepEqual((await relayState(relay.port)).on, [false, false, false, false]);
-      assert.deepEqual(await tags(port, ['Group_1.Relay', 'Group_1.Mode', 'Channel_2.Relay']), {
-        'Group_1.Relay': false, 'Group_1.Mode': 'manual_override', 'Channel_2.Relay': false,
+      assert.deepEqual((await relayState(relay.port)).on, [false, false, false, false]); // the simulator lists the channels in order
+      assert.deepEqual(await tags(port, ['group1.Relay', 'group1.Mode', 'channel2.Relay']), {
+        'group1.Relay': false, 'group1.Mode': 'manual_override', 'channel2.Relay': false,
       });
       // A view's parameter left without a value: FUXA passes the parameter itself.
       assert.equal(
-        await runControl(port, '1', null),
+        await runControl(port, 'group1', null),
         'The parameter command must be on, off, schedule, manual_override, managed or release; it was empty. Nothing was sent.',
       );
-      assert.equal(await runControl(port, '1', 'schedule'), 'Group 1 now follows its schedule.');
+      assert.equal(await runControl(port, 'group1', 'schedule'), 'group1 now follows its schedule.');
       assert.equal((await relayState(relay.port)).modes.group_1, 'schedule');
       // A button with two events: FUXA's client sends both runs at once, and they run in turn.
-      const both = await Promise.all([runControl(port, '2', 'manual_override'), runControl(port, '2', 'on')]);
-      assert.deepEqual(both, ['Group 2 is now in manual override.', 'Group 2 is now on.']);
+      const both = await Promise.all([runControl(port, 'group2', 'manual_override'), runControl(port, 'group2', 'on')]);
+      assert.deepEqual(both, ['group2 is now in manual override.', 'group2 is now on.']);
       assert.equal((await relayState(relay.port)).on[3], true);
       await waitFor(async () => (await tag(port, 'Events.LastSystem_Data')).includes('relay_changed'), 'a relay change copied', 30000, 500);
+      const change = JSON.parse(await tag(port, 'Events.LastSystem_Data'));
+      assert.deepEqual(Object.keys(change.after), ['channel1', 'channel2', 'channel3', 'channel4']);
     });
 
     await step("the script editor's Test panel runs the scripts", async () => {
@@ -244,48 +270,48 @@ test('the files work in a real FUXA', { skip, timeout: 300000 }, async (t) => {
       }, 'a test run of the telemetry script', 20000, 200);
       assert.deepEqual([...telemetry].filter((r) => r !== 'Telemetry updated' && r !== 'The last reading is still running'), []);
       assert.match(await testRun(byEnding('_Events_FFT')), /^Events: copied as they happen\. Harmonics: updated\.$/);
-      assert.equal(await testRun(CONTROL, ['4', 'on']), "Group 4 has no channels, so it doesn't exist. The relay's groups: 1, 2. Nothing was sent.");
-      assert.match(await tag(port, 'Device.LastCommand'), /^\d\d:\d\d:\d\d Group 4 has no channels/);
+      assert.equal(await testRun(CONTROL, ['group4', 'on']), "group4 has no channels, so it doesn't exist. The relay's groups: group1, group2. Nothing was sent.");
+      assert.match(await tag(port, 'Device.LastCommand'), /^\d\d:\d\d:\d\d group4 has no channels/);
     });
 
     await step('a locked group, and its release', async () => {
       await control(relay.port, { fault: { 2: 'overvoltage' } });
-      await waitFor(async () => (await tag(port, 'Group_2.Locked')) === true, 'the lock', 30000, 500);
-      assert.deepEqual(await tags(port, ['Group_2.Mode', 'Group_2.ModeCause', 'Group_2.Switchable']), {
-        'Group_2.Mode': 'fault', 'Group_2.ModeCause': 'overvoltage', 'Group_2.Switchable': false,
+      await waitFor(async () => (await tag(port, 'group2.Locked')) === true, 'the lock', 30000, 500);
+      assert.deepEqual(await tags(port, ['group2.Mode', 'group2.ModeCause', 'group2.Switchable']), {
+        'group2.Mode': 'fault', 'group2.ModeCause': 'overvoltage', 'group2.Switchable': false,
       });
       const sent = (await relayState(relay.port)).commands.length;
       assert.equal(
-        await runControl(port, '2', 'manual_override'),
-        'Group 2 (fault, overvoltage) is locked. Find out why, then release it with the command release. Nothing was sent.',
+        await runControl(port, 'group2', 'manual_override'),
+        'group2 (fault, overvoltage) is locked. Find out why, then release it with the command release. Nothing was sent.',
       );
       assert.equal((await relayState(relay.port)).commands.length, sent);
       assert.equal(
-        await runControl(port, '2', 'release'),
-        'Released group 2 (fault, overvoltage): it is now in manual override, with its relays as they were.',
+        await runControl(port, 'group2', 'release'),
+        'Released group2 (fault, overvoltage): it is now in manual override, with its relays as they were.',
       );
-      assert.deepEqual(await tags(port, ['Group_2.Locked', 'Group_2.Mode', 'Group_2.ModeCause']), {
-        'Group_2.Locked': false, 'Group_2.Mode': 'manual_override', 'Group_2.ModeCause': '',
+      assert.deepEqual(await tags(port, ['group2.Locked', 'group2.Mode', 'group2.ModeCause']), {
+        'group2.Locked': false, 'group2.Mode': 'manual_override', 'group2.ModeCause': '',
       });
     });
 
     await step('an installer regroups the channels while FUXA runs', async () => {
-      await control(relay.port, { groups: [1, 2, 3, 3] });
-      await waitFor(async () => (await tag(port, 'Group_3.Name')) === 'Group 3: channels 3, 4', 'the new groups', 30000, 500);
-      assert.deepEqual(await tags(port, ['Group_1.Name', 'Group_2.Name', 'Group_3.Exists', 'Channel_4.Group']), {
-        'Group_1.Name': 'Group 1: channel 1', 'Group_2.Name': 'Group 2: channel 2', 'Group_3.Exists': true, 'Channel_4.Group': 3,
+      await control(relay.port, { groups: [1, 2, 3, 3] }); // the simulator's own format: each channel's group number
+      await waitFor(async () => (await tag(port, 'group3.Name')) === 'group3: channel3, channel4', 'the new groups', 30000, 500);
+      assert.deepEqual(await tags(port, ['group1.Name', 'group2.Name', 'group3.Exists', 'channel4.Group']), {
+        'group1.Name': 'group1: channel1', 'group2.Name': 'group2: channel2', 'group3.Exists': true, 'channel4.Group': 'group3',
       });
-      assert.match(output.join(''), /iON Smart Relay: the relay groups changed\. Now Group 1: channel 1; Group 2: channel 2; Group 3: channels 3, 4\./);
+      assert.match(output.join(''), /iON Circuits: the relay groups changed\. Now group1: channel1; group2: channel2; group3: channel3, channel4\./);
     });
 
     await step('after a restart of FUXA the scripts carry on', async () => {
       await fuxa.stop();
       fuxa = await startFuxa(userDir, port, output);
       await waitFor(async () => (await tag(port, 'Device.Online')) === true, 'a reading after the restart', 30000, 500);
-      assert.deepEqual(await tags(port, ['Config_IP', 'Group_3.Name', 'Events.LastPQI_Index']), {
-        'Config_IP': `127.0.0.1:${relay.port}`, 'Group_3.Name': 'Group 3: channels 3, 4', 'Events.LastPQI_Index': 0,
+      assert.deepEqual(await tags(port, ['Config_IP', 'group3.Name', 'Events.LastPQI_Index']), {
+        'Config_IP': `127.0.0.1:${relay.port}`, 'group3.Name': 'group3: channel3, channel4', 'Events.LastPQI_Index': 0,
       });
-      assert.equal(await runControl(port, '3', 'manual_override'), 'Group 3 is now in manual override.');
+      assert.equal(await runControl(port, 'group3', 'manual_override'), 'group3 is now in manual override.');
     });
 
     await step('the relay got only the requests the drivers may send', async () => {

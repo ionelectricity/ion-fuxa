@@ -2,8 +2,8 @@
 'use strict';
 
 // Writes the two files that users import into FUXA, from the sources in src/:
-//  - ion-smart-relay-device.json: the device and its tags, from src/device.js;
-//  - ion-smart-relay-scripts.json: the three server scripts. FUXA compiles each script on its own,
+//  - ion-circuits-device.json: the device and its tags, from src/device.js;
+//  - ion-circuits-scripts.json: the three server scripts. FUXA compiles each script on its own,
 //    so each one's code is the parts listed in SCRIPTS below, from src/scripts/, joined in order.
 //    Each part is a piece of a script's body: FUXA wraps the code in an async function, so it may
 //    use await and return at its top level.
@@ -17,27 +17,30 @@ const path = require('path');
 const { device, sections } = require('./src/device');
 const { version } = require('./package.json');
 
-const DEVICE_FILE = path.join(__dirname, 'ion-smart-relay-device.json');
-const SCRIPTS_FILE = path.join(__dirname, 'ion-smart-relay-scripts.json');
+const DEVICE_FILE = path.join(__dirname, 'ion-circuits-device.json');
+const SCRIPTS_FILE = path.join(__dirname, 'ion-circuits-scripts.json');
 
+// FUXA keeps scripts by id: saving a script with an id it has replaces that script, and a view's
+// Run Script action finds its script by id. So the ids stay as in version 2, and add-scripts.js
+// replaces the version 2 scripts, which had other names, and the buttons keep their script.
 const SCRIPTS = [
   {
     id: 's_ion_relay_telemetry',
-    name: 'iON_Smart_Relay_Telemetry',
+    name: 'iON_Circuits_Telemetry',
     parts: ['shared', 'reading', 'telemetry'],
     parameters: [],
     scheduling: { mode: 'interval', interval: 3, schedules: [] },
   },
   {
     id: 's_ion_relay_events_fft',
-    name: 'iON_Smart_Relay_Events_FFT',
+    name: 'iON_Circuits_Events_FFT',
     parts: ['shared', 'events'],
     parameters: [],
     scheduling: { mode: 'interval', interval: 10, schedules: [] },
   },
   {
     id: 's_ion_relay_control',
-    name: 'iON_Smart_Relay_Control',
+    name: 'iON_Circuits_Control',
     parts: ['shared', 'reading', 'control'],
     parameters: ['group', 'command'],
     scheduling: { mode: 'none', interval: 0, schedules: [] },
@@ -62,7 +65,7 @@ function build() {
 
 /** The scripts file's content: a list of FUXA scripts, as FUXA's editor saves them. */
 function scripts() {
-  const header = `// iON Smart Relay for FUXA ${version}\nconst BUILD = '${build()}';`;
+  const header = `// iON Circuits for FUXA ${version}\nconst BUILD = '${build()}';`;
   return SCRIPTS.map((script) => {
     const parts = script.parts.map((part) => fs.readFileSync(path.join(PARTS_DIR, `${part}.js`), 'utf8').trimEnd());
     const code = [header, ...parts].join('\n\n');

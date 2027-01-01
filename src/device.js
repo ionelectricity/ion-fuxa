@@ -1,16 +1,20 @@
 'use strict';
 
-// The FUXA device that holds the relay's tags. build.js writes it to ion-smart-relay-device.json,
+// The FUXA device that holds the relay's tags. build.js writes it to ion-circuits-device.json,
 // the file users import with FUXA's "Import Connections".
 //
 // The device has the type of FUXA's own server device (FuxaServer), whose tags FUXA's server keeps,
 // so that the scripts can read and write them. A tag starts at its init value whenever FUXA loads
 // the device, or else at false, 0 or ''. The scripts find the tags by the device's name and the
 // tags' names, so neither may change without the scripts.
+//
+// Channels and relay groups are named by id, never numbered (ion-lan#7), as @ionelectricity/lan
+// 0.3 names them: the tags of channel1 are channel1.Voltage and so on, those of group1 are
+// group1.Mode and so on.
 
-const NAME = 'iON Smart Relay';
-const CHANNELS = [1, 2, 3, 4];
-const GROUPS = [1, 2, 3, 4];
+const NAME = 'iON Circuits';
+const CHANNELS = ['channel1', 'channel2', 'channel3', 'channel4'];
+const GROUPS = ['group1', 'group2', 'group3', 'group4'];
 
 // [name, type, description, init]
 const SETTINGS = [
@@ -48,7 +52,7 @@ const CHANNEL = [
   ['THD_V', 'number', 'Total harmonic distortion of the voltage, as a ratio'],
   ['THD_I', 'number', 'Total harmonic distortion of the current, as a ratio'],
   ['Relay', 'boolean', "true while the channel's relay is on"],
-  ['Group', 'number', 'The relay group the channel is in, 1 to 4'],
+  ['Group', 'string', 'The id of the relay group the channel is in, group1 to group4'],
   ['PQI_State', 'number', 'Latest power-quality event for 2 s: 1 interruption, 2 dip, 3 swell, 4 rapid change', '0'],
   ['PQI_Value', 'number', "That event's voltage, V", '0'],
   ['PQI_Duration', 'number', "That event's duration, ms", '0'],
@@ -58,8 +62,8 @@ const CHANNEL = [
 
 const GROUP = [
   ['Exists', 'boolean', 'true while a channel is in the group'],
-  ['Name', 'string', 'Group N: channels ..., or empty while the group has no channels'],
-  ['Channels', 'string', "The group's channels, such as 1, 2, 3"],
+  ['Name', 'string', 'The group and its channels, such as group1: channel1, channel2, or empty while the group has no channels'],
+  ['Channels', 'string', "The group's channels, such as channel1, channel2, channel3"],
   ['Relay', 'boolean', "true while the group's relays are on"],
   ['Pending', 'string', 'on or off while a switch command is under way, else empty'],
   ['Mode', 'string', 'schedule, manual_override, managed, schedule_override, timetable, local_control, fault or unknown'],
@@ -69,7 +73,7 @@ const GROUP = [
   ['Switchable', 'boolean', 'true while the group takes on and off commands'],
 ];
 
-/** FUXA's tag id for a tag name: Channel_1.Voltage is t_channel_1_voltage. */
+/** FUXA's tag id for a tag name: channel1.Voltage is t_channel1_voltage. */
 function tagId(name) {
   return `t_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
 }
@@ -88,8 +92,8 @@ function sections() {
     SETTINGS,
     DEVICE,
     EVENTS,
-    ...CHANNELS.map((n) => CHANNEL.map(([name, ...rest]) => [`Channel_${n}.${name}`, ...rest])),
-    ...GROUPS.map((n) => GROUP.map(([name, ...rest]) => [`Group_${n}.${name}`, ...rest])),
+    ...CHANNELS.map((id) => CHANNEL.map(([name, ...rest]) => [`${id}.${name}`, ...rest])),
+    ...GROUPS.map((id) => GROUP.map(([name, ...rest]) => [`${id}.${name}`, ...rest])),
   ].map((section) => section.map(tag));
 }
 
@@ -99,7 +103,7 @@ function device() {
   for (const section of sections()) {
     for (const t of section) tags[t.id] = t;
   }
-  return [{ id: 'd_ion_smart_relay', name: NAME, enabled: true, type: 'FuxaServer', polling: 1000, property: {}, tags }];
+  return [{ id: 'd_ion_circuits', name: NAME, enabled: true, type: 'FuxaServer', polling: 1000, property: {}, tags }];
 }
 
-module.exports = { NAME, device, sections, tagId };
+module.exports = { CHANNELS, GROUPS, NAME, device, sections, tagId };
